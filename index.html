@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Focus Flow — Task Deck</title>
+<style>
+  :root{
+    --bg:#10151c; --panel:#161d27; --panel-2:#1c2531; --line:#2a3542;
+    --text:#e7ecf2; --muted:#8a97a6; --amber:#e8a33d; --teal:#3ecf8e;
+    --coral:#e85d5d; --slate:#5c7a9e;
+  }
+  *{box-sizing:border-box;margin:0;padding:0;}
+  body{background:var(--bg);color:var(--text);font-family:Arial,sans-serif;min-height:100vh;padding:32px 20px;}
+  .deck{max-width:760px;margin:0 auto;}
+  header{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:1px solid var(--line);padding-bottom:18px;margin-bottom:24px;}
+  .brand-mark{font-size:36px;font-weight:800;letter-spacing:1px;}
+  .brand-mark span{color:var(--teal);}
+  .brand-sub{font-size:11px;color:var(--muted);letter-spacing:2px;text-transform:uppercase;margin-top:4px;}
+  .gauge{text-align:right;}
+  .gauge-num{font-size:28px;font-weight:700;color:var(--teal);}
+  .gauge-label{font-size:10px;color:var(--muted);letter-spacing:1.5px;text-transform:uppercase;}
+  .progress-wrap{margin-bottom:22px;}
+  .progress-track{height:6px;background:var(--panel-2);border-radius:4px;overflow:hidden;border:1px solid var(--line);}
+  .progress-fill{height:100%;width:0%;background:var(--teal);transition:width .4s ease;}
+  .progress-caption{font-size:11px;color:var(--muted);margin-top:6px;display:flex;justify-content:space-between;}
+  .composer{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px;margin-bottom:20px;display:grid;grid-template-columns:1fr auto auto auto;gap:10px;}
+  .composer input[type="text"],.composer select,.composer input[type="datetime-local"]{background:var(--panel-2);border:1px solid var(--line);color:var(--text);font-size:14px;padding:10px 12px;border-radius:7px;outline:none;}
+  .composer input[type="text"]{grid-column:1 / -1;}
+  .composer button{background:var(--teal);color:#08150f;border:none;font-weight:700;font-size:13px;border-radius:7px;padding:10px 16px;cursor:pointer;}
+  .tabs{display:flex;gap:6px;margin-bottom:16px;flex-wrap:wrap;}
+  .tab{font-size:11px;letter-spacing:1px;text-transform:uppercase;padding:7px 14px;border-radius:20px;border:1px solid var(--line);background:transparent;color:var(--muted);cursor:pointer;}
+  .tab.active{background:var(--teal);border-color:var(--teal);color:#08150f;font-weight:700;}
+  .sort-row{display:flex;justify-content:flex-end;margin-bottom:12px;}
+  .sort-btn{background:none;border:1px solid var(--line);color:var(--muted);font-size:11px;letter-spacing:1px;text-transform:uppercase;padding:6px 12px;border-radius:6px;cursor:pointer;}
+  #list{list-style:none;display:flex;flex-direction:column;gap:10px;min-height:60px;}
+  .task{background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--slate);border-radius:8px;padding:14px 16px;display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:12px;cursor:grab;}
+  .task.dragging{opacity:0.4;}
+  .task.drag-over{transform:translateY(3px);border-top:2px dashed var(--teal);}
+  .task.priority-high{border-left-color:var(--coral);}
+  .task.priority-medium{border-left-color:var(--amber);}
+  .task.priority-low{border-left-color:var(--teal);}
+  .task.overdue{border-color:var(--coral);}
+  .task.done{opacity:0.45;}
+  .task.done .task-title{text-decoration:line-through;color:var(--muted);}
+  .check{width:22px;height:22px;border-radius:50%;border:2px solid var(--slate);background:none;cursor:pointer;display:flex;align-items:center;justify-content:center;}
+  .check.checked{background:var(--teal);border-color:var(--teal);}
+  .check.checked::after{content:"✓";color:#08150f;font-size:13px;font-weight:900;}
+  .task-title{font-size:15px;font-weight:600;margin-bottom:4px;}
+  .task-meta{display:flex;gap:10px;align-items:center;font-size:11px;color:var(--muted);flex-wrap:wrap;}
+  .task-meta .cat{text-transform:uppercase;letter-spacing:1px;padding:2px 8px;border-radius:10px;background:var(--panel-2);border:1px solid var(--line);}
+  .timer.urgent,.timer.overdue-tag{color:var(--coral);font-weight:700;}
+  .task-actions button{background:none;border:none;color:var(--muted);font-size:16px;cursor:pointer;}
+  .empty-state{text-align:center;padding:50px 20px;color:var(--muted);font-size:13px;border:1px dashed var(--line);border-radius:10px;}
+</style>
+</head>
+<body>
+<div class="deck">
+  <header>
+    <div>
+      <div class="brand-mark">FOCUS<span>FLOW</span></div>
+      <div class="brand-sub">Priority Task Deck</div>
+    </div>
+    <div class="gauge">
+      <div class="gauge-num" id="activeCount">0</div>
+      <div class="gauge-label">Active Tasks</div>
+    </div>
+  </header>
+
+  <div class="progress-wrap">
+    <div class="progress-track"><div class="progress-fill" id="progressFill"></div></div>
+    <div class="progress-caption">
+      <span id="progressText">0 of 0 complete</span>
+      <span id="progressPercent">0%</span>
+    </div>
+  </div>
+
+  <div class="composer">
+    <input type="text" id="taskInput" placeholder="What needs doing?" maxlength="80">
+    <select id="prioritySelect">
+      <option value="high">High</option>
+      <option value="medium" selected>Medium</option>
+      <option value="low">Low</option>
+    </select>
+    <select id="categorySelect">
+      <option value="work">Work</option>
+      <option value="study">Study</option>
+      <option value="personal">Personal</option>
+    </select>
+    <input type="datetime-local" id="deadlineInput">
+    <button id="addBtn" style="grid-column:1/-1;">+ ADD TASK</button>
+  </div>
+
+  <div class="tabs" id="tabs">
+    <button class="tab active" data-filter="all">All</button>
+    <button class="tab" data-filter="work">Work</button>
+    <button class="tab" data-filter="study">Study</button>
+    <button class="tab" data-filter="personal">Personal</button>
+  </div>
+
+  <div class="sort-row"><button class="sort-btn" id="sortBtn">Sort: Manual</button></div>
+
+  <ul id="list"></ul>
+</div>
+
+<script>
+(function(){
+  const STORAGE_KEY = 'focusflow_tasks_v1';
+  let tasks = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+  let currentFilter = 'all';
+  let sortMode = 'manual';
+  let draggedId = null;
+
+  const listEl = document.getElementById('list');
+  const taskInput = document.getElementById('taskInput');
+  const prioritySelect = document.getElementById('prioritySelect');
+  const categorySelect = document.getElementById('categorySelect');
+  const deadlineInput = document.getElementById('deadlineInput');
+  const addBtn = document.getElementById('addBtn');
+  const tabsEl = document.getElementById('tabs');
+  const sortBtn = document.getElementById('sortBtn');
+  const activeCountEl = document.getElementById('activeCount');
+  const progressFill = document.getElementById('progressFill');
+  const progressText = document.getElementById('progressText');
+  const progressPercent = document.getElementById('progressPercent');
+  const priorityRank = { high: 0, medium: 1, low: 2 };
+
+  function save(){ localStorage.setItem(STORAGE_KEY, JSON.stringify(tasks)); }
+  function uid(){ return 't' + Date.now() + Math.floor(Math.random()*1000); }
+
+  function addTask(){
+    const title = taskInput.value.trim();
+    if(!title){ taskInput.focus(); return; }
+    tasks.push({ id: uid(), title, priority: prioritySelect.value, category: categorySelect.value, deadline: deadlineInput.value || null, done: false, order: tasks.length });
+    taskInput.value = '';
+    deadlineInput.value = '';
+    save(); render();
+  }
+
+  function toggleDone(id){ const t = tasks.find(x => x.id === id); if(t){ t.done = !t.done; save(); render(); } }
+  function deleteTask(id){ tasks = tasks.filter(x => x.id !== id); save(); render(); }
+
+  function formatCountdown(deadline){
+    if(!deadline) return null;
+    const diff = new Date(deadline) - new Date();
+    if(diff <= 0) return { text: 'Overdue', overdue: true };
+    const mins = Math.floor(diff / 60000);
+    const days = Math.floor(mins / 1440);
+    const hrs = Math.floor((mins % 1440) / 60);
+    const m = mins % 60;
+    let text;
+    if(days > 0) text = `${days}d ${hrs}h left`;
+    else if(hrs > 0) text = `${hrs}h ${m}m left`;
+    else text = `${m}m left`;
+    return { text, urgent: mins < 60, overdue: false };
+  }
+
+  function getSortedFiltered(){
+    let list = tasks.filter(t => currentFilter === 'all' || t.category === currentFilter);
+    if(sortMode === 'deadline'){
+      list = [...list].sort((a,b) => { if(!a.deadline) return 1; if(!b.deadline) return -1; return new Date(a.deadline) - new Date(b.deadline); });
+    } else if(sortMode === 'priority'){
+      list = [...list].sort((a,b) => priorityRank[a.priority] - priorityRank[b.priority]);
+    } else {
+      list = [...list].sort((a,b) => a.order - b.order);
+    }
+    return list;
+  }
+
+  function render(){
+    const filtered = getSortedFiltered();
+    listEl.innerHTML = '';
+    if(filtered.length === 0){
+      listEl.innerHTML = `<div class="empty-state">No tasks yet. Add one above.</div>`;
+    }
+    filtered.forEach(t => {
+      const li = document.createElement('li');
+      li.className = `task priority-${t.priority}${t.done ? ' done' : ''}`;
+      li.draggable = true;
+      li.dataset.id = t.id;
+
+      const cd = formatCountdown(t.deadline);
+      if(cd && cd.overdue && !t.done) li.classList.add('overdue');
+
+      const metaParts = [`<span class="cat">${t.category}</span>`, `<span class="cat">${t.priority}</span>`];
+      if(cd){
+        const cls = cd.overdue ? 'timer overdue-tag' : (cd.urgent ? 'timer urgent' : 'timer');
+        metaParts.push(`<span class="${cls}" data-deadline="${t.deadline}">${cd.text}</span>`);
+      }
+
+      li.innerHTML = `
+        <button class="check${t.done ? ' checked' : ''}" aria-label="toggle complete"></button>
+        <div class="task-body">
+          <div class="task-title"></div>
+          <div class="task-meta">${metaParts.join('')}</div>
+        </div>
+        <div class="task-actions"><button class="del-btn" title="Delete">✕</button></div>`;
+      li.querySelector('.task-title').textContent = t.title;
+
+      li.querySelector('.check').addEventListener('click', () => toggleDone(t.id));
+      li.querySelector('.del-btn').addEventListener('click', () => deleteTask(t.id));
+
+      li.addEventListener('dragstart', () => { draggedId = t.id; li.classList.add('dragging'); });
+      li.addEventListener('dragend', () => { li.classList.remove('dragging'); draggedId = null; });
+      li.addEventListener('dragover', (e) => { e.preventDefault(); li.classList.add('drag-over'); });
+      li.addEventListener('dragleave', () => li.classList.remove('drag-over'));
+      li.addEventListener('drop', (e) => {
+        e.preventDefault(); li.classList.remove('drag-over');
+        if(draggedId && draggedId !== t.id) reorder(draggedId, t.id);
+      });
+
+      listEl.appendChild(li);
+    });
+    updateStats();
+  }
+
+  function reorder(draggedId, targetId){
+    sortMode = 'manual'; sortBtn.textContent = 'Sort: Manual';
+    const dragged = tasks.find(t => t.id === draggedId);
+    const target = tasks.find(t => t.id === targetId);
+    if(!dragged || !target) return;
+    const draggedOrder = dragged.order;
+    dragged.order = target.order; target.order = draggedOrder;
+    save(); render();
+  }
+
+  function updateStats(){
+    const total = tasks.filter(t => currentFilter === 'all' || t.category === currentFilter).length;
+    const done = tasks.filter(t => (currentFilter === 'all' || t.category === currentFilter) && t.done).length;
+    const pct = total === 0 ? 0 : Math.round((done/total)*100);
+    activeCountEl.textContent = total - done;
+    progressFill.style.width = pct + '%';
+    progressText.textContent = `${done} of ${total} complete`;
+    progressPercent.textContent = pct + '%';
+  }
+
+  function refreshCountdowns(){
+    document.querySelectorAll('.timer[data-deadline]').forEach(el => {
+      const cd = formatCountdown(el.dataset.deadline);
+      if(!cd) return;
+      el.textContent = cd.text;
+      el.className = cd.overdue ? 'timer overdue-tag' : (cd.urgent ? 'timer urgent' : 'timer');
+      const taskLi = el.closest('.task');
+      if(taskLi && !taskLi.classList.contains('done')) taskLi.classList.toggle('overdue', cd.overdue);
+    });
+  }
+
+  addBtn.addEventListener('click', addTask);
+  taskInput.addEventListener('keydown', (e) => { if(e.key === 'Enter') addTask(); });
+
+  tabsEl.addEventListener('click', (e) => {
+    if(!e.target.classList.contains('tab')) return;
+    document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+    e.target.classList.add('active');
+    currentFilter = e.target.dataset.filter;
+    render();
+  });
+
+  sortBtn.addEventListener('click', () => {
+    sortMode = sortMode === 'manual' ? 'deadline' : sortMode === 'deadline' ? 'priority' : 'manual';
+    const labels = { manual: 'Manual', deadline: 'Deadline', priority: 'Priority' };
+    sortBtn.textContent = 'Sort: ' + labels[sortMode];
+    render();
+  });
+
+  setInterval(refreshCountdowns, 30000);
+  render();
+})();
+</script>
+</body>
+</html>
